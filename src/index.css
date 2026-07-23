@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body {
+  background: #0B1210;
+  color: #EAF3EF;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+}
+
+.font-num {
+  font-family: 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: #3FE0A5;
+  color: #0B1210;
+}
+
+/* thin scrollbar to match the terminal feel */
+::-webkit-scrollbar { height: 8px; width: 8px; }
+::-webkit-scrollbar-track { background: #101B18; }
+::-webkit-scrollbar-thumb { background: #22332D; border-radius: 4px; }
+
+.input {
+  background: #152420;
+  border: 1px solid #22332D;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #EAF3EF;
+  width: 100%;
+  font-size: 14px;
+}
+.input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #3FE0A5;
+}
