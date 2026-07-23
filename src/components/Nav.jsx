@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 
 const links = [
@@ -12,6 +12,10 @@ const links = [
 
 export default function Nav() {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const location = useLocation()
+  const currentLabel =
+    links.find((l) => (l.end ? location.pathname === l.to : location.pathname.startsWith(l.to)))
+      ?.label ?? ''
 
   // Lock body scroll while the drawer is open
   useEffect(() => {
@@ -43,6 +47,10 @@ export default function Nav() {
                 <line x1="3" y1="18" x2="21" y2="18" />
               </svg>
             </button>
+
+            <span className="md:hidden text-sm font-medium text-paper truncate">
+              {currentLabel}
+            </span>
 
             {/* Desktop nav */}
             <nav className="hidden md:flex items-center gap-1">
