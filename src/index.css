@@ -39,3 +39,5 @@ body {
   outline: none;
   box-shadow: 0 0 0 2px #3FE0A5;
 }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
