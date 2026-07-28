@@ -24,7 +24,7 @@ export default function Ledger() {
         .select('*, instruments(symbol), brokerages(code)')
         .order('entry_date', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(300),
+        .limit(1000),
       supabase.from('instruments').select('*').order('symbol'),
       supabase.from('brokerages').select('*').order('code'),
     ])
@@ -51,7 +51,7 @@ export default function Ledger() {
         let rate = 0.004; // Default fallback rate (e.g. 0.4%)
         
         if (selectedBroker.code === 'MSSL') {
-          rate = 0.0035; // MSSL rate: 0.3%
+          rate = 0.0035; // MSSL rate: 0.35%
         } else if (selectedBroker.code === 'SBSL') {
           rate = 0.004; // SBSL rate: 0.4%
         }
