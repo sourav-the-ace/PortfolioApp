@@ -1,19 +1,4 @@
-export function fmtMoney(n) {
-  const v = Number(n) || 0
-  return v.toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
-export function fmtPct(n) {
-  const v = Number(n) || 0
-  return (v * 100).toFixed(2) + '%'
-}
-
-export function gainClass(n) {
-  const v = Number(n) || 0
-  if (v > 0) return 'text-green-600'
-  if (v < 0) return 'text-red-600'
-  return 'text-slate-500'
-}
+export { fmtMoney, fmtPct, fmtDate, gainClass } from './format'
 
 // Ensures an instrument row exists for a symbol, creating it if needed.
 // Returns the instrument id.

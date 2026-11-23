@@ -8,6 +8,8 @@ const links = [
   { to: '/dividends', label: 'Dividends' },
   { to: '/deposits', label: 'Deposits' },
   { to: '/monthly-growth', label: 'Monthly Growth' },
+  { to: '/price-calculator', label: 'Price Calculator' },
+  { to: '/dividend-calculator', label: 'Dividend Calculator' },
 ]
 
 export default function Nav() {

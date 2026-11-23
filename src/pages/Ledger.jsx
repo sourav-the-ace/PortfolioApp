@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { fmtMoney, fmtDate } from '../lib/format'
 
@@ -15,6 +15,15 @@ export default function Ledger() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+
+  // Filter & sort states
+  const [search, setSearch] = useState('')
+  const [brokerageFilter, setBrokerageFilter] = useState('all')
+  const [sideFilter, setSideFilter] = useState('all') // 'all' | 'Credit' | 'Debit'
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [sortField, setSortField] = useState('entry_date')
+  const [sortAsc, setSortAsc] = useState(false)
 
   async function loadAll() {
     setLoading(true)
@@ -120,6 +129,69 @@ export default function Ledger() {
     await loadAll()
   }
 
+  const filteredEntries = useMemo(() => {
+    return entries
+      .filter((e) => {
+        if (search.trim()) {
+          const q = search.trim().toUpperCase()
+          const sym = (e.instruments?.symbol || '').toUpperCase()
+          const note = (e.note || '').toUpperCase()
+          if (!sym.includes(q) && !note.includes(q)) return false
+        }
+        if (brokerageFilter !== 'all' && e.brokerages?.code !== brokerageFilter && e.brokerage_id !== brokerageFilter) {
+          return false
+        }
+        if (sideFilter !== 'all' && e.side !== sideFilter) {
+          return false
+        }
+        if (startDate && e.entry_date < startDate) {
+          return false
+        }
+        if (endDate && e.entry_date > endDate) {
+          return false
+        }
+        return true
+      })
+      .sort((a, b) => {
+        let valA = a[sortField]
+        let valB = b[sortField]
+
+        if (sortField === 'symbol') {
+          valA = (a.instruments?.symbol || '').toLowerCase()
+          valB = (b.instruments?.symbol || '').toLowerCase()
+          return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA)
+        }
+        if (sortField === 'brokerage') {
+          valA = (a.brokerages?.code || '').toLowerCase()
+          valB = (b.brokerages?.code || '').toLowerCase()
+          return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA)
+        }
+        if (sortField === 'entry_date') {
+          valA = a.entry_date || ''
+          valB = b.entry_date || ''
+          return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA)
+        }
+
+        valA = Number(valA || 0)
+        valB = Number(valB || 0)
+        return sortAsc ? valA - valB : valB - valA
+      })
+  }, [entries, search, brokerageFilter, sideFilter, startDate, endDate, sortField, sortAsc])
+
+  function handleSort(field) {
+    if (sortField === field) {
+      setSortAsc(!sortAsc)
+    } else {
+      setSortField(field)
+      setSortAsc(field === 'symbol' || field === 'brokerage' ? true : false)
+    }
+  }
+
+  const hasActiveFilters = search || brokerageFilter !== 'all' || sideFilter !== 'all' || startDate || endDate
+  const totalFilteredCommission = useMemo(() => {
+    return filteredEntries.reduce((sum, e) => sum + Number(e.commission || 0), 0)
+  }, [filteredEntries])
+
   return (
     <div className="space-y-6">
       <form onSubmit={handleSubmit} className="bg-panel border border-line rounded-xl p-5 grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
@@ -171,32 +243,148 @@ export default function Ledger() {
         {error && <p className="col-span-full text-loss text-sm">{error}</p>}
       </form>
 
-      <div className="bg-panel border border-line rounded-xl overflow-hidden">
-        <div className="px-5 py-3 border-b border-line text-sm text-muted uppercase tracking-wide">
-          Stock Instrument Ledger {loading && <span className="normal-case">— loading…</span>}
+      <div className="bg-panel border border-line rounded-xl overflow-hidden flex flex-col">
+        <div className="px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-muted uppercase tracking-wide">Stock Instrument Ledger</span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-panel2 text-paper font-num border border-line">
+              {filteredEntries.length} of {entries.length} entries
+            </span>
+            {totalFilteredCommission > 0 && (
+              <span className="text-xs text-muted font-num hidden sm:inline">
+                Commission: <span className="text-paper">{fmtMoney(totalFilteredCommission)}</span>
+              </span>
+            )}
+          </div>
+          {hasActiveFilters && (
+            <button
+              onClick={() => {
+                setSearch('')
+                setBrokerageFilter('all')
+                setSideFilter('all')
+                setStartDate('')
+                setEndDate('')
+              }}
+              className="text-xs text-mint hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
-        <div className="overflow-x-auto">
+
+        {/* Filter Toolbar */}
+        <div className="p-3 border-b border-line bg-panel2/40 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+          <div>
+            <input
+              type="text"
+              placeholder="Search symbol / note..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input py-1.5 text-xs"
+            />
+          </div>
+          <div>
+            <select
+              value={brokerageFilter}
+              onChange={(e) => setBrokerageFilter(e.target.value)}
+              className="input py-1.5 text-xs"
+            >
+              <option value="all">All BO Houses</option>
+              {brokerages.map((b) => (
+                <option key={b.id} value={b.code}>{b.code}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <select
+              value={sideFilter}
+              onChange={(e) => setSideFilter(e.target.value)}
+              className="input py-1.5 text-xs"
+            >
+              <option value="all">All Sides</option>
+              <option value="Credit">Credit (Buy)</option>
+              <option value="Debit">Debit (Sell / Fee)</option>
+            </select>
+          </div>
+          <div>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="input py-1.5 text-xs"
+              title="From Date"
+              placeholder="From Date"
+            />
+          </div>
+          <div>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="input py-1.5 text-xs"
+              title="To Date"
+              placeholder="To Date"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto flex-1">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-muted border-b border-line">
-                <th className="px-5 py-2 font-normal">Date</th>
-                <th className="px-3 py-2 font-normal">Instrument</th>
-                <th className="px-3 py-2 font-normal">BO House</th>
-                <th className="px-3 py-2 font-normal">Side</th>
-                <th className="px-3 py-2 font-normal text-right">Units</th>
-                <th className="px-3 py-2 font-normal text-right">Price/Unit</th>
-                <th className="px-3 py-2 font-normal text-right">Commission</th>
-                <th className="px-5 py-2 font-normal"></th>
+              <tr className="text-left text-muted border-b border-line select-none">
+                <th
+                  onClick={() => handleSort('entry_date')}
+                  className="px-5 py-2.5 font-normal cursor-pointer hover:text-paper transition"
+                >
+                  Date {sortField === 'entry_date' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th
+                  onClick={() => handleSort('symbol')}
+                  className="px-3 py-2.5 font-normal cursor-pointer hover:text-paper transition"
+                >
+                  Instrument {sortField === 'symbol' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th
+                  onClick={() => handleSort('brokerage')}
+                  className="px-3 py-2.5 font-normal cursor-pointer hover:text-paper transition"
+                >
+                  BO House {sortField === 'brokerage' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th
+                  onClick={() => handleSort('side')}
+                  className="px-3 py-2.5 font-normal cursor-pointer hover:text-paper transition"
+                >
+                  Side {sortField === 'side' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th
+                  onClick={() => handleSort('units')}
+                  className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                >
+                  Units {sortField === 'units' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th
+                  onClick={() => handleSort('price_per_unit')}
+                  className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                >
+                  Price/Unit {sortField === 'price_per_unit' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th
+                  onClick={() => handleSort('commission')}
+                  className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                >
+                  Commission {sortField === 'commission' && (sortAsc ? '▲' : '▼')}
+                </th>
+                <th className="px-5 py-2.5 font-normal"></th>
               </tr>
             </thead>
             <tbody className="font-num">
-              {entries.map((e) => (
-                <tr key={e.id} className="border-b border-line/60 hover:bg-panel2 group">
+              {filteredEntries.map((e) => (
+                <tr key={e.id} className="border-b border-line/60 hover:bg-panel2 transition group">
                   <td className="px-5 py-2 text-muted">{fmtDate(e.entry_date)}</td>
-                  <td className="px-3 py-2 text-paper">{e.instruments?.symbol}</td>
+                  <td className="px-3 py-2 text-paper font-medium">{e.instruments?.symbol}</td>
                   <td className="px-3 py-2 text-muted">{e.brokerages?.code}</td>
-                  <td className={`px-3 py-2 ${e.side === 'Credit' ? 'text-mint' : 'text-loss'}`}>{e.side}</td>
-                  <td className="px-3 py-2 text-right">{e.units ?? '—'}</td>
+                  <td className={`px-3 py-2 font-medium ${e.side === 'Credit' ? 'text-mint' : 'text-loss'}`}>{e.side}</td>
+                  <td className="px-3 py-2 text-right">{e.units != null ? Number(e.units).toLocaleString() : '—'}</td>
                   <td className="px-3 py-2 text-right">{e.price_per_unit ? fmtMoney(e.price_per_unit) : '—'}</td>
                   <td className="px-3 py-2 text-right">{fmtMoney(e.commission)}</td>
                   <td className="px-5 py-2 text-right">
@@ -206,8 +394,12 @@ export default function Ledger() {
                   </td>
                 </tr>
               ))}
-              {!loading && entries.length === 0 && (
-                <tr><td colSpan={8} className="px-5 py-6 text-center text-muted">No ledger entries yet.</td></tr>
+              {filteredEntries.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-5 py-8 text-center text-muted">
+                    {hasActiveFilters ? 'No ledger entries match your filter criteria.' : 'No ledger entries yet.'}
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>

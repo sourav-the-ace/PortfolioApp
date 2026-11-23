@@ -14,6 +14,10 @@ export default function MonthlyGrowth() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
+  // Filters
+  const [yearFilter, setYearFilter] = useState('all')
+  const [sortDesc, setSortDesc] = useState(true)
+
   async function loadAll() {
     setLoading(true)
     const { data } = await supabase.from('v_monthly_overview').select('*').order('month_date')
@@ -52,6 +56,31 @@ export default function MonthlyGrowth() {
     await supabase.from('monthly_overview').delete().eq('id', id)
     await loadAll()
   }
+
+  const years = useMemo(() => {
+    const set = new Set()
+    for (const r of rows) {
+      if (r.month_date) {
+        set.add(r.month_date.substring(0, 4))
+      }
+    }
+    return Array.from(set).sort().reverse()
+  }, [rows])
+
+  const filteredRows = useMemo(() => {
+    return rows
+      .filter((r) => {
+        if (yearFilter !== 'all' && (!r.month_date || !r.month_date.startsWith(yearFilter))) {
+          return false
+        }
+        return true
+      })
+      .sort((a, b) => {
+        const dateA = a.month_date || ''
+        const dateB = b.month_date || ''
+        return sortDesc ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB)
+      })
+  }, [rows, yearFilter, sortDesc])
 
   if (loading) return <div className="text-muted font-num text-sm">loading…</div>
 
@@ -98,14 +127,49 @@ export default function MonthlyGrowth() {
         )}
       </div>
 
-      <div className="bg-panel border border-line rounded-xl overflow-hidden">
-        <div className="px-5 py-3 border-b border-line text-sm text-muted uppercase tracking-wide">
-          Monthwise Portfolio Overview {loading && <span className="normal-case">— loading…</span>}
+      <div className="bg-panel border border-line rounded-xl overflow-hidden flex flex-col">
+        <div className="px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-muted uppercase tracking-wide">
+              Monthwise Portfolio Overview {loading && <span className="normal-case">— loading…</span>}
+            </span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-panel2 text-paper font-num border border-line">
+              {filteredRows.length} of {rows.length} months
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              className="input py-1 text-xs w-auto"
+            >
+              <option value="all">All Years</option>
+              {years.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+            <button
+              onClick={() => setSortDesc(!sortDesc)}
+              className="px-2.5 py-1 text-xs bg-panel2 border border-line rounded-lg text-muted hover:text-paper transition"
+              title="Toggle Date Order"
+            >
+              {sortDesc ? 'Newest First ▼' : 'Oldest First ▲'}
+            </button>
+            {yearFilter !== 'all' && (
+              <button
+                onClick={() => setYearFilter('all')}
+                className="text-xs text-mint hover:underline ml-1"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto flex-1">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-muted border-b border-line">
+              <tr className="text-left text-muted border-b border-line select-none">
                 <th className="px-5 py-2 font-normal">Month</th>
                 <th className="px-3 py-2 font-normal text-right">Starting Balance</th>
                 <th className="px-3 py-2 font-normal text-right">New Deposit</th>
@@ -117,9 +181,9 @@ export default function MonthlyGrowth() {
               </tr>
             </thead>
             <tbody className="font-num">
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-line/60 hover:bg-panel2 group">
-                  <td className="px-5 py-2 text-paper">{monthLabel(r.month_date)}</td>
+              {filteredRows.map((r) => (
+                <tr key={r.id} className="border-b border-line/60 hover:bg-panel2 transition group">
+                  <td className="px-5 py-2 text-paper font-medium">{monthLabel(r.month_date)}</td>
                   <td className="px-3 py-2 text-right">{fmtMoney(r.starting_balance)}</td>
                   <td className="px-3 py-2 text-right">{fmtMoney(r.new_deposit)}</td>
                   <td className="px-3 py-2 text-right">{fmtMoney(r.total_deposit)}</td>
@@ -136,8 +200,8 @@ export default function MonthlyGrowth() {
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && (
-                <tr><td colSpan={8} className="px-5 py-6 text-center text-muted">No months recorded yet.</td></tr>
+              {filteredRows.length === 0 && (
+                <tr><td colSpan={8} className="px-5 py-8 text-center text-muted">No records match the selected filter.</td></tr>
               )}
             </tbody>
           </table>

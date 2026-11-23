@@ -16,6 +16,11 @@ export default function Portfolio() {
   const [cashFlow, setCashFlow] = useState([])
   const [tab, setTab] = useState('combined') // 'combined' | brokerage code
   const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [sectorFilter, setSectorFilter] = useState('all')
+  const [glFilter, setGlFilter] = useState('all') // 'all' | 'gainers' | 'losers'
+  const [sortField, setSortField] = useState('current_value')
+  const [sortAsc, setSortAsc] = useState(false)
 
   useEffect(() => {
     async function load() {
@@ -105,19 +110,71 @@ export default function Portfolio() {
 
   const active = tab === 'combined' ? combined : rows.find((r) => r.code === tab) ?? combined
 
+  const sectors = useMemo(() => {
+    const set = new Set()
+    for (const h of active.holdings ?? []) {
+      if (h.sector) set.add(h.sector)
+    }
+    return Array.from(set).sort()
+  }, [active])
+
+  const filteredHoldings = useMemo(() => {
+    return (active.holdings ?? [])
+      .filter((h) => {
+        if (search.trim()) {
+          const q = search.trim().toUpperCase()
+          const sym = (h.symbol || '').toUpperCase()
+          const sec = (h.sector || '').toUpperCase()
+          if (!sym.includes(q) && !sec.includes(q)) return false
+        }
+        if (sectorFilter !== 'all' && (h.sector || 'Other') !== sectorFilter) {
+          return false
+        }
+        if (glFilter === 'gainers' && Number(h.unrealized_gain || 0) < 0) {
+          return false
+        }
+        if (glFilter === 'losers' && Number(h.unrealized_gain || 0) >= 0) {
+          return false
+        }
+        return true
+      })
+      .sort((a, b) => {
+        let valA = a[sortField]
+        let valB = b[sortField]
+
+        if (sortField === 'symbol' || sortField === 'sector') {
+          valA = (valA || '').toLowerCase()
+          valB = (valB || '').toLowerCase()
+          return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA)
+        }
+
+        valA = Number(valA || 0)
+        valB = Number(valB || 0)
+        return sortAsc ? valA - valB : valB - valA
+      })
+  }, [active, search, sectorFilter, glFilter, sortField, sortAsc])
+
+  function handleSort(field) {
+    if (sortField === field) {
+      setSortAsc(!sortAsc)
+    } else {
+      setSortField(field)
+      setSortAsc(field === 'symbol' || field === 'sector')
+    }
+  }
+
   const sectorData = useMemo(() => {
     const map = {}
     for (const h of active.holdings ?? []) {
       const key = h.sector || 'Other'
       map[key] = (map[key] || 0) + Number(h.current_value || 0)
     }
-    
-    // 1. Convert the map to an array of objects
     return Object.entries(map)
       .map(([name, value]) => ({ name, value }))
-      // 2. Sort the array by "value" from highest to lowest
       .sort((a, b) => b.value - a.value)
   }, [active])
+
+  const hasActiveFilters = search || sectorFilter !== 'all' || glFilter !== 'all'
   
 
   if (loading) return <div className="text-muted font-num text-sm">loading…</div>
@@ -143,38 +200,130 @@ export default function Portfolio() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-panel border border-line rounded-xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-line text-sm text-muted uppercase tracking-wide">Holdings</div>
-          <div className="overflow-x-auto">
+        <div className="lg:col-span-2 bg-panel border border-line rounded-xl overflow-hidden flex flex-col">
+          <div className="px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted uppercase tracking-wide">Holdings</span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-panel2 text-paper font-num border border-line">
+                {filteredHoldings.length} of {(active.holdings ?? []).length}
+              </span>
+            </div>
+            {hasActiveFilters && (
+              <button
+                onClick={() => {
+                  setSearch('')
+                  setSectorFilter('all')
+                  setGlFilter('all')
+                }}
+                className="text-xs text-mint hover:underline"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+
+          {/* Filter Bar */}
+          <div className="p-3 border-b border-line bg-panel2/40 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div>
+              <input
+                type="text"
+                placeholder="Search symbol / sector..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="input py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <select
+                value={sectorFilter}
+                onChange={(e) => setSectorFilter(e.target.value)}
+                className="input py-1.5 text-xs"
+              >
+                <option value="all">All Sectors ({sectors.length})</option>
+                {sectors.map((sec) => (
+                  <option key={sec} value={sec}>{sec}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <select
+                value={glFilter}
+                onChange={(e) => setGlFilter(e.target.value)}
+                className="input py-1.5 text-xs"
+              >
+                <option value="all">All G/L Status</option>
+                <option value="gainers">Profit / Gainers Only</option>
+                <option value="losers">Loss / Losers Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto flex-1">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-muted border-b border-line">
-                  <th className="px-5 py-2 font-normal">Instrument</th>
-                  <th className="px-3 py-2 font-normal">Sector</th>
-                  <th className="px-3 py-2 font-normal text-right">Units</th>
-                  <th className="px-3 py-2 font-normal text-right">Avg Cost</th>
-                  <th className="px-3 py-2 font-normal text-right">LTP</th>
-                  <th className="px-3 py-2 font-normal text-right">Value</th>
-                  <th className="px-5 py-2 font-normal text-right">G/L %</th>
+                <tr className="text-left text-muted border-b border-line select-none">
+                  <th
+                    onClick={() => handleSort('symbol')}
+                    className="px-5 py-2.5 font-normal cursor-pointer hover:text-paper transition"
+                  >
+                    Instrument {sortField === 'symbol' && (sortAsc ? '▲' : '▼')}
+                  </th>
+                  <th
+                    onClick={() => handleSort('sector')}
+                    className="px-3 py-2.5 font-normal cursor-pointer hover:text-paper transition"
+                  >
+                    Sector {sortField === 'sector' && (sortAsc ? '▲' : '▼')}
+                  </th>
+                  <th
+                    onClick={() => handleSort('units')}
+                    className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                  >
+                    Units {sortField === 'units' && (sortAsc ? '▲' : '▼')}
+                  </th>
+                  <th
+                    onClick={() => handleSort('avg_cost')}
+                    className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                  >
+                    Avg Cost {sortField === 'avg_cost' && (sortAsc ? '▲' : '▼')}
+                  </th>
+                  <th
+                    onClick={() => handleSort('last_price')}
+                    className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                  >
+                    LTP {sortField === 'last_price' && (sortAsc ? '▲' : '▼')}
+                  </th>
+                  <th
+                    onClick={() => handleSort('current_value')}
+                    className="px-3 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                  >
+                    Value {sortField === 'current_value' && (sortAsc ? '▲' : '▼')}
+                  </th>
+                  <th
+                    onClick={() => handleSort('unrealized_gain_pct')}
+                    className="px-5 py-2.5 font-normal text-right cursor-pointer hover:text-paper transition"
+                  >
+                    G/L % {sortField === 'unrealized_gain_pct' && (sortAsc ? '▲' : '▼')}
+                  </th>
                 </tr>
               </thead>
               <tbody className="font-num">
-                {(active.holdings ?? [])
-                  .slice()
-                  .sort((a, b) => Number(b.current_value || 0) - Number(a.current_value || 0))
-                  .map((h) => (
-                    <tr key={`${h.instrument_id}-${h.brokerage_id}`} className="border-b border-line/60 hover:bg-panel2">
-                      <td className="px-5 py-2 text-paper">{h.symbol}</td>
-                      <td className="px-3 py-2 text-muted">{h.sector || '—'}</td>
-                      <td className="px-3 py-2 text-right">{Number(h.units).toLocaleString()}</td>
-                      <td className="px-3 py-2 text-right">{fmtMoney(h.avg_cost)}</td>
-                      <td className="px-3 py-2 text-right">{fmtMoney(h.last_price)}</td>
-                      <td className="px-3 py-2 text-right">{fmtMoney(h.current_value)}</td>
-                      <td className={`px-5 py-2 text-right ${gainClass(h.unrealized_gain_pct)}`}>{fmtPct(h.unrealized_gain_pct)}</td>
-                    </tr>
-                  ))}
-                {(active.holdings ?? []).length === 0 && (
-                  <tr><td colSpan={7} className="px-5 py-6 text-center text-muted">No holdings yet — add entries in the Ledger.</td></tr>
+                {filteredHoldings.map((h) => (
+                  <tr key={`${h.instrument_id}-${h.brokerage_id}`} className="border-b border-line/60 hover:bg-panel2 transition">
+                    <td className="px-5 py-2 text-paper font-medium">{h.symbol}</td>
+                    <td className="px-3 py-2 text-muted">{h.sector || '—'}</td>
+                    <td className="px-3 py-2 text-right">{Number(h.units).toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(h.avg_cost)}</td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(h.last_price)}</td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(h.current_value)}</td>
+                    <td className={`px-5 py-2 text-right ${gainClass(h.unrealized_gain_pct)}`}>{fmtPct(h.unrealized_gain_pct)}</td>
+                  </tr>
+                ))}
+                {filteredHoldings.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-5 py-8 text-center text-muted">
+                      {hasActiveFilters ? 'No holdings match your filters.' : 'No holdings yet — add entries in the Ledger.'}
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
