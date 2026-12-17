@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { fmtMoney, fmtDate } from '../lib/format'
+import { getBrokerageCommissionRate } from '../lib/helper'
 
 const emptyForm = {
   symbol: '', sector: '', brokerage_id: '', entry_date: '', side: 'Credit',
@@ -57,14 +58,8 @@ export default function Ledger() {
       
       if (selectedBroker) {
         // 3. Evaluate the rate dynamically using the 'code' column
-        let rate = 0.004; // Default fallback rate (e.g. 0.4%)
-        
-        if (selectedBroker.code === 'MSSL') {
-          rate = 0.0035; // MSSL rate: 0.35%
-        } else if (selectedBroker.code === 'SBSL') {
-          rate = 0.004; // SBSL rate: 0.4%
-        }
-  
+        const rate = getBrokerageCommissionRate(selectedBroker.code);
+
         // 4. Calculate gross total and apply the rate
         const rawCommission = units * price * rate;
         

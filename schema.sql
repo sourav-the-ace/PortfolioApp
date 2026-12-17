@@ -11,9 +11,13 @@ create extension if not exists "pgcrypto";
 
 create table if not exists brokerages (
   id   uuid primary key default gen_random_uuid(),
-  code text unique not null,          -- 'SBSL' | 'MSSL'
+  code text unique not null,          -- 'SBSL' | 'MSSL' | 'MF'
   name text not null
 );
+
+insert into brokerages (code, name)
+values ('MF', 'Mutual Fund')
+on conflict (code) do nothing;
 
 create table if not exists instruments (
   id     uuid primary key default gen_random_uuid(),
@@ -293,11 +297,22 @@ order by month_date;
 
 -- ----------------------------------------------------------------------------
 -- Live total balance (cash + holdings), combined across all brokerages
+-- Note: MF (Mutual Fund) always has 0 available cash.
 -- ----------------------------------------------------------------------------
 create or replace view v_total_balance as
 select
-  coalesce((select sum(cash_deposit + dividend_deposit) from v_deposits_summary), 0)
-  + coalesce((select sum(net_cash_amount) from v_cash_flow), 0)
+  coalesce((
+    select sum(d.cash_deposit + d.dividend_deposit)
+    from v_deposits_summary d
+    join brokerages b on b.id = d.brokerage_id
+    where upper(b.code) <> 'MF'
+  ), 0)
+  + coalesce((
+    select sum(cf.net_cash_amount)
+    from v_cash_flow cf
+    join brokerages b on b.id = cf.brokerage_id
+    where upper(b.code) <> 'MF'
+  ), 0)
   + coalesce((select sum(current_value) from v_holdings), 0) as total_balance;
 
 -- ----------------------------------------------------------------------------

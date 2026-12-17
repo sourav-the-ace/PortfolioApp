@@ -33,7 +33,7 @@
 
 ## 🚀 Executive Summary
 
-The **Portfolio Tracker & Ledger** is a Single-Page Application (SPA) built with **React 18**, **Vite**, **Tailwind CSS**, and **Supabase (PostgreSQL)**. It delivers a fast, low-friction, high-density financial cockpit for investors managing stock holdings across multiple Beneficiary Owner (BO) accounts / brokerage houses (such as Mona Financial Services Ltd [MSSL] and Sheltech Brokerage Ltd [SBSL]).
+The **Portfolio Tracker & Ledger** is a Single-Page Application (SPA) built with **React 18**, **Vite**, **Tailwind CSS**, and **Supabase (PostgreSQL)**. It delivers a fast, low-friction, high-density financial cockpit for investors managing stock and mutual fund holdings across multiple Beneficiary Owner (BO) / investment accounts (such as Mona Financial Services Ltd [MSSL], Sheltech Brokerage Ltd [SBSL], and Mutual Fund [MF]).
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -142,7 +142,7 @@ erDiagram
 
     BROKERAGES {
         uuid id PK
-        varchar code "e.g. MSSL, SBSL"
+        varchar code "e.g. MSSL, SBSL, MF"
         varchar name "Full Brokerage Name"
         timestamptz created_at
     }
@@ -349,15 +349,11 @@ $$\text{Raw Commission} = \text{Units} \times \text{Price} \times \text{Broker R
 $$\text{Final Commission} = \frac{\text{round}(\text{Raw Commission} \times 100)}{100}$$
 
 ```javascript
-// Rate rules evaluated dynamically:
+// Rate rules evaluated via getBrokerageCommissionRate() in src/lib/helper.js:
 // - MSSL: 0.35% (0.0035)
 // - SBSL / Default: 0.40% (0.0040)
-let rate = 0.004;
-if (selectedBroker.code === 'MSSL') {
-  rate = 0.0035;
-} else if (selectedBroker.code === 'SBSL') {
-  rate = 0.004;
-}
+// - MF (Mutual Fund): 0% (0)
+const rate = getBrokerageCommissionRate(selectedBroker.code);
 const rawCommission = units * price * rate;
 const finalCommission = Math.round(rawCommission * 100) / 100;
 ```
@@ -472,7 +468,7 @@ npm run preview
 ```
 
 #### User Personas
-1. **The Active DSE Investor**: Manages accounts across 2+ brokerage houses (e.g., MSSL and SBSL) to participate in IPOs and secondary trading; needs a unified view of combined net worth and available cash.
+1. **The Active DSE Investor**: Manages accounts across 2+ brokerage/investment accounts (e.g., MSSL, SBSL, and MF) to participate in IPOs, mutual funds, and secondary trading; needs a unified view of combined net worth and available cash.
 2. **The Dividend Growth Investor**: Tracks yield per company, net tax deductions under Bangladeshi tax law (10% / 15% withholding), and tax-year dividend distributions (e.g. FY 2024-25).
 3. **The Discretionary Swing Trader**: Needs instant access to cost basis, realized gains on closed positions, and accurate commission fee deductions.
 
@@ -483,7 +479,7 @@ npm run preview
 | Feature Module | User Capability | Status | Business Value |
 | :--- | :--- | :---: | :--- |
 | **Combined Portfolio Cockpit** | View aggregated net worth, available cash, cost basis, realized & unrealized P/L across all BO accounts. | ✅ Live | High: Unified view without logging into multiple brokerage apps. |
-| **Multi-BO Tab Switcher** | Filter holdings and cash flow metrics by individual brokerage house (MSSL, SBSL). | ✅ Live | High: Simplifies account reconciliation. |
+| **Multi-BO Tab Switcher** | Filter holdings and cash flow metrics by individual account type (MSSL, SBSL, MF). | ✅ Live | High: Simplifies account reconciliation. |
 | **Sector Allocation Breakdown** | Donut chart and ranked list visualizing capital exposure across market sectors (Pharma, Telecom, Bank, etc.). | ✅ Live | Medium: Risk management and portfolio rebalancing. |
 | **Automated Ledger Entry** | Record Buy/Sell/Charge entries with automatic commission calculation and symbol autocomplete. | ✅ Live | High: Eliminates manual commission calculation errors. |
 | **Tax-Year Dividend Matrix** | Multi-year pivot table calculating net dividend yield after automated tax withholding. | ✅ Live | Very High: Prepares investors for annual income tax filings. |

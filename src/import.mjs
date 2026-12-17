@@ -12,11 +12,15 @@ function readCsv(path) {
   return parse(fs.readFileSync(path), { columns: true, skip_empty_lines: true, trim: true })
 }
 
+const BROKERAGE_NAMES = {
+  MF: 'Mutual Fund',
+}
+
 async function getOrCreateBrokerage(code) {
   let { data } = await supabase.from('brokerages').select('id').eq('code', code).maybeSingle()
   if (data) return data.id
   const { data: created, error } = await supabase
-    .from('brokerages').insert({ code, name: code }).select('id').single()
+    .from('brokerages').insert({ code, name: BROKERAGE_NAMES[code] || code }).select('id').single()
   if (error) throw error
   return created.id
 }

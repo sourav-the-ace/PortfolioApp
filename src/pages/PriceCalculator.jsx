@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { fmtMoney, fmtPct } from '../lib/format'
+import { BROKERAGE_COMMISSION_RATES, getBrokerageCommissionPct } from '../lib/helper'
 
 export default function PriceCalculator() {
   const [holdings, setHoldings] = useState([])
@@ -56,7 +57,7 @@ export default function PriceCalculator() {
     setCurrentLtp(h.last_price != null ? String(h.last_price) : '')
     const bCode = h.brokerage_code || 'MSSL'
     setSelectedBroker(bCode)
-    setCommissionRate(bCode === 'MSSL' ? 0.35 : 0.40)
+    setCommissionRate(getBrokerageCommissionPct(bCode))
   }
 
   function handleSelectHolding(key) {
@@ -69,9 +70,19 @@ export default function PriceCalculator() {
 
   function handleBrokerChange(bCode) {
     setSelectedBroker(bCode)
-    if (bCode === 'MSSL') setCommissionRate(0.35)
-    else if (bCode === 'SBSL') setCommissionRate(0.40)
+    setCommissionRate(getBrokerageCommissionPct(bCode))
   }
+
+  const brokerPresets = useMemo(() => {
+    const codes = new Set([
+      ...Object.keys(BROKERAGE_COMMISSION_RATES),
+      ...brokerages.map((b) => b.code),
+    ])
+    return Array.from(codes).sort().map((code) => ({
+      code,
+      pct: getBrokerageCommissionPct(code),
+    }))
+  }, [brokerages])
 
   // Calculations
   const x = Number(currentUnits) || 0
@@ -267,25 +278,24 @@ export default function PriceCalculator() {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs text-muted">Brokerage & Commission Rate</label>
-                <div className="flex items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleBrokerChange('MSSL')}
-                    className={`px-2 py-0.5 rounded text-[11px] border transition ${
-                      commissionRate === 0.35 ? 'bg-mint text-ink border-mint font-semibold' : 'border-line text-muted hover:text-paper'
-                    }`}
-                  >
-                    MSSL (0.35%)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBrokerChange('SBSL')}
-                    className={`px-2 py-0.5 rounded text-[11px] border transition ${
-                      commissionRate === 0.40 ? 'bg-mint text-ink border-mint font-semibold' : 'border-line text-muted hover:text-paper'
-                    }`}
-                  >
-                    SBSL (0.40%)
-                  </button>
+                <div className="flex items-center gap-1.5 text-xs flex-wrap">
+                  {brokerPresets.map(({ code, pct }) => {
+                    const isSelected = selectedBroker === code && Number(commissionRate) === pct
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => handleBrokerChange(code)}
+                        className={`px-2 py-0.5 rounded text-[11px] border transition ${
+                          isSelected
+                            ? 'bg-mint text-ink border-mint font-semibold'
+                            : 'border-line text-muted hover:text-paper'
+                        }`}
+                      >
+                        {code} ({pct === 0 ? '0%' : `${pct.toFixed(2)}%`})
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
               <div className="flex items-center gap-2">

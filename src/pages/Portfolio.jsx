@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import StatCard from '../components/StatCard'
 import { fmtMoney, fmtPct, gainClass } from '../lib/format'
+import { isZeroCashBrokerage } from '../lib/helper'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 
 const COLORS = ['#3FE0A5', '#4FD1E8', '#F2C94C', '#F2545B', '#9B7BF0', '#F09B4F', '#6EE7B7', '#7C9189']
@@ -62,7 +63,9 @@ export default function Portfolio() {
       const div = byId(dividends, b.id)
       const netDividend = Number(div.net_dividend || 0)
       const netCash = Number(byId(cashFlow, b.id).net_cash_amount || 0)
-      const availableBalance = cashDeposit + dividendDeposit + netCash
+      const availableBalance = isZeroCashBrokerage(b.code)
+        ? 0
+        : cashDeposit + dividendDeposit + netCash
       const currentBalance = availableBalance + currentValue
       const totalGL = rg + unrealized
       return {
